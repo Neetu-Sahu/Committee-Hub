@@ -1,43 +1,99 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import AuthLayout from "../components/AuthLayout";
-
-const ROLES = [
-  { id: "student", label: "🎓 Student / Fresher", shortLabel: "Student" },
-  { id: "member", label: "👥 Committee Member", shortLabel: "Member" },
-  { id: "coordinator", label: "⚡ Committee Coordinator", shortLabel: "Coordinator" },
-  { id: "chairperson", label: "👑 Committee Chairperson", shortLabel: "Chairperson" },
-  { id: "admin", label: "🛡️ System Administrator", shortLabel: "Admin" },
-];
+import api from "../api/axios";
 
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [role, setRole] = useState("student");
-  const [email, setEmail] = useState("");
+  const [searchParams] = useSearchParams();
+
+  const isRegisteredSuccess = searchParams.get("registered") === "true";
+  const initialEmail = searchParams.get("email") || "";
+
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const currentRole = ROLES.find((r) => r.id === role);
+  // Forgot password modal state
+  const [showForgotModal, setShowForgotModal] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotMsg, setForgotMsg] = useState("");
+  const [resetToken, setResetToken] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [resetting, setResetting] = useState(false);
+  const [step, setStep] = useState(1); // 1: enter email, 2: enter new password with token
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     setLoading(true);
     try {
-      const user = await login(email, password, role);
-      if (user.role === "fresher" && !user.onboardingComplete) {
+      const user = await login(email, password);
+      // ONLY brand new students/freshers on their first login go to /onboarding
+      const isStudentRole = user.role === "student" || user.role === "fresher";
+      if (isStudentRole && !user.onboardingComplete) {
         navigate("/onboarding");
+      } else if (user.role === "admin" || user.role === "faculty_advisor") {
+        navigate("/admin");
       } else {
         navigate("/dashboard");
       }
     } catch (err) {
-      setError(err.response?.data?.message || "Login failed. Please check your credentials.");
+      if (!err.response) {
+        setError("Server connection failed. Please ensure the backend is running and connected.");
+      } else if (err.response?.data?.requiresVerification) {
+        setError(
+          <span>
+            {err.response.data.message}{" "}
+            <Link
+              to={`/register?email=${encodeURIComponent(email)}&verify=true`}
+              style={{ color: "#1e40af", fontWeight: 700, textDecoration: "underline", marginLeft: "4px" }}
+            >
+              Verify OTP Now
+            </Link>
+          </span>
+        );
+      } else {
+        setError(err.response?.data?.message || "Invalid credentials. Please verify your email and password.");
+      }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleForgotPassword = async (e) => {
+    e.preventDefault();
+    setForgotMsg("");
+    try {
+      const res = await api.post("/auth/forgot-password", { email: forgotEmail });
+      setForgotMsg(res.data.message);
+      if (res.data.resetToken) {
+        setResetToken(res.data.resetToken);
+        setStep(2);
+      }
+    } catch (err) {
+      setForgotMsg(err.response?.data?.message || "Failed to process request");
+    }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    setResetting(true);
+    try {
+      const res = await api.post("/auth/reset-password", { token: resetToken, newPassword });
+      alert(res.data.message || "Password reset successful! You can now sign in.");
+      setShowForgotModal(false);
+      setStep(1);
+      setForgotEmail("");
+      setNewPassword("");
+    } catch (err) {
+      alert(err.response?.data?.message || "Reset failed");
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -49,44 +105,55 @@ export default function Login() {
       footerRight="Secure System"
     >
       <div className="auth-card">
-        <h2 className="auth-title">Log in to CommitteeHub</h2>
-        <p className="auth-subtitle">Select your account role to access your portal space.</p>
+        <h2 className="auth-title">Log in to CampusHub</h2>
+        <p className="auth-subtitle">
+          Enter your registered institutional credentials to access your portal space.
+        </p>
 
+        {isRegisteredSuccess && (
+          <div className="auth-success-alert" style={{ marginBottom: "1rem" }}>
+            ✅ Account registered successfully! Please log in with your password to continue.
+          </div>
+        )}
         {error && <div className="auth-error-alert">{error}</div>}
 
         <form onSubmit={handleSubmit} className="auth-inner-form">
           <div className="form-group">
-            <label className="form-label">Select Your Login Role</label>
-            <div className="select-wrapper">
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                required
-                className="form-control form-select"
-              >
-                {ROLES.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Email Address</label>
+            <label className="form-label">College Email</label>
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="Enter your college email"
+              placeholder="e.g. name@srmscet.ac.in or gmail"
               required
               className="form-control"
             />
           </div>
 
           <div className="form-group">
-            <label className="form-label">Password</label>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <label className="form-label">Password</label>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowForgotModal(true);
+                  setForgotEmail(email);
+                }}
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "#2563eb",
+                  fontSize: "0.82rem",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  padding: 0,
+                  marginBottom: "4px",
+                }}
+              >
+                Forgot Password?
+              </button>
+            </div>
+
             <div className="password-input-wrapper">
               <input
                 type={showPassword ? "text" : "password"}
@@ -118,21 +185,84 @@ export default function Login() {
           </div>
 
           <button type="submit" disabled={loading} className="auth-submit-btn">
-            {loading ? "Signing in..." : `Log in as ${currentRole?.shortLabel || "User"}`}
+            {loading ? "Signing in..." : "Sign In →"}
           </button>
 
-          <div className="auth-note-box">
-            <span className="auth-note-icon">💡</span>
-            <div className="auth-note-text">
-              <strong>Note:</strong> During demo, all 5 roles are open for selection. In production, Chairperson & Admin roles are restricted via email invitation by the System Admin.
-            </div>
-          </div>
-
           <div className="auth-footer-link">
-            New here? <Link to="/register">Create an account</Link>
+            Don't have an account yet? <Link to="/register">Register as Student</Link>
           </div>
         </form>
       </div>
+
+      {/* Forgot Password Modal */}
+      {showForgotModal && (
+        <div className="modal-backdrop">
+          <div className="modal-content-card" style={{ maxWidth: "440px" }}>
+            <div className="modal-header" style={{ marginBottom: "1rem" }}>
+              <h2 style={{ margin: 0, fontSize: "1.2rem" }}>🔑 Password Recovery</h2>
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={() => setShowForgotModal(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            {forgotMsg && <div className="hint" style={{ marginBottom: "1rem" }}>{forgotMsg}</div>}
+
+            {step === 1 ? (
+              <form onSubmit={handleForgotPassword}>
+                <p style={{ fontSize: "0.85rem", color: "#64748b", marginBottom: "12px" }}>
+                  Enter your registered college email. We will generate an expiring single-use reset token.
+                </p>
+                <div className="form-group">
+                  <label className="form-label">College Email</label>
+                  <input
+                    type="email"
+                    required
+                    value={forgotEmail}
+                    onChange={(e) => setForgotEmail(e.target.value)}
+                    placeholder="e.g. neetu@srmscet.ac.in"
+                    className="form-control"
+                  />
+                </div>
+                <div style={{ display: "flex", gap: "8px", marginTop: "1rem" }}>
+                  <button type="submit" className="primary-btn">Request Reset Token</button>
+                  <button type="button" className="btn-link" onClick={() => setShowForgotModal(false)}>
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleResetPassword}>
+                <p style={{ fontSize: "0.85rem", color: "#166534", marginBottom: "12px" }}>
+                  Reset token verified. Please enter your new password below.
+                </p>
+                <div className="form-group">
+                  <label className="form-label">New Password</label>
+                  <input
+                    type="password"
+                    required
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Min 6 characters"
+                    className="form-control"
+                  />
+                </div>
+                <div style={{ display: "flex", gap: "8px", marginTop: "1rem" }}>
+                  <button type="submit" disabled={resetting} className="primary-btn">
+                    {resetting ? "Updating..." : "Update Password"}
+                  </button>
+                  <button type="button" className="btn-link" onClick={() => setStep(1)}>
+                    Back
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </AuthLayout>
   );
 }
