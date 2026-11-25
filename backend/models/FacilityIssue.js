@@ -5,19 +5,11 @@ const facilityIssueSchema = new mongoose.Schema(
     title: { type: String, required: true, trim: true },
     facility: {
       type: String,
-      enum: [
-        "Auditorium",
-        "Computer Labs",
-        "Sports Complex & Grounds",
-        "Library",
-        "Classrooms & Projectors",
-        "Hostel & Mess",
-        "Campus Wi-Fi / Network",
-        "Other",
-      ],
-      default: "Other",
+      default: "Computer Labs",
     },
+    labName: { type: String, default: "", trim: true },
     location: { type: String, required: true, trim: true },
+    equipmentOrItems: { type: String, default: "", trim: true },
     description: { type: String, required: true },
     urgency: {
       type: String,
@@ -28,6 +20,11 @@ const facilityIssueSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
+    },
+    committee: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Committee",
+      default: null,
     },
     status: {
       type: String,
@@ -40,6 +37,13 @@ const facilityIssueSchema = new mongoose.Schema(
       default: null,
     },
     resolutionNotes: { type: String, default: "" },
+    resolvedAt: { type: Date, default: null },
+    resolvedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    acknowledgedByReporter: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
