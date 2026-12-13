@@ -2,6 +2,7 @@ const express = require("express");
 const User = require("../models/User");
 const Committee = require("../models/Committee");
 const { protect, authorize } = require("../middleware/auth");
+const { getUserContext } = require("../utils/userContext");
 
 const router = express.Router();
 
@@ -12,7 +13,11 @@ router.get("/me", protect, async (req, res) => {
     .populate("headOf", "name category logoUrl")
     .populate("committees", "name category logoUrl")
     .select("-password");
-  res.json(user);
+
+  if (!user) return res.status(404).json({ message: "User not found" });
+
+  const userWithContext = await getUserContext(user);
+  res.json(userWithContext);
 });
 
 // @route  GET /api/users
@@ -112,32 +117,140 @@ router.put("/onboarding", protect, async (req, res) => {
     }
 
     const user = await User.findById(req.user._id);
-    user.interests = interests.map((t) => t.toLowerCase().trim()).filter(Boolean);
-    user.skills = skills.map((t) => t.toLowerCase().trim()).filter(Boolean);
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    // Deduplicate case-insensitively, trim, and filter empty strings
+    const cleanInterests = [];
+    const seenInterests = new Set();
+    for (const item of interests) {
+      if (typeof item === "string") {
+        const trimmed = item.trim().toLowerCase();
+        if (trimmed && !seenInterests.has(trimmed)) {
+          seenInterests.add(trimmed);
+          cleanInterests.push(trimmed);
+        }
+      }
+    }
+
+    const cleanSkills = [];
+    const seenSkills = new Set();
+    for (const item of skills) {
+      if (typeof item === "string") {
+        const trimmed = item.trim().toLowerCase();
+        if (trimmed && !seenSkills.has(trimmed)) {
+          seenSkills.add(trimmed);
+          cleanSkills.push(trimmed);
+        }
+      }
+    }
+
+    user.interests = cleanInterests;
+    user.skills = cleanSkills;
     user.onboardingComplete = true;
     if (user.role === "fresher") user.role = "student";
     await user.save();
 
-    res.json(user.toSafeObject());
+    // Check for unmatched interests: interests that do not match ANY active committee
+    const Committee = require("../models/Committee");
+    const Suggestion = require("../models/Suggestion");
+    const { computeMatchScore } = require("../utils/matchScore");
+
+    const activeCommittees = await Committee.find({ status: "active" });
+
+    const unmatchedInterests = cleanInterests.filter((interest) => {
+      return !activeCommittees.some((c) => {
+        const score = computeMatchScore({ interests: [interest], skills: [] }, c);
+        return score > 0;
+      });
+    });
+
+    let autoRecommendation = null;
+    if (unmatchedInterests.length > 0) {
+      const formattedNames = unmatchedInterests
+        .map((i) => i.charAt(0).toUpperCase() + i.slice(1))
+        .join(" & ");
+      const title = `New Committee Demand: ${formattedNames} Society`;
+      const description = `Student ${user.name} (${user.email}, ${user.branch || "General"} Year ${user.year || 1}) selected passions [${unmatchedInterests.join(", ")}] during onboarding for which no recognized student committee currently exists on campus. Forwarded to Administration to charter a new club.`;
+
+      const existing = await Suggestion.findOne({
+        student: user._id,
+        category: "new_committee",
+        status: { $in: ["pending", "reviewed"] },
+      });
+
+      if (!existing) {
+        autoRecommendation = await Suggestion.create({
+          student: user._id,
+          title,
+          category: "new_committee",
+          description,
+          status: "pending",
+        });
+      }
+    }
+
+    res.json({
+      ...user.toSafeObject(),
+      unmatchedInterests,
+      autoRecommended: Boolean(autoRecommendation),
+    });
   } catch (err) {
     res.status(500).json({ message: "Failed to save onboarding data", error: err.message });
   }
 });
 
 // @route  PUT /api/users/me
-// @desc   Update basic profile fields
+// @desc   Update basic profile fields (including interests and skills for existing users)
 router.put("/me", protect, async (req, res) => {
   try {
-    const allowed = ["name", "branch", "year", "avatarUrl", "interests", "skills"];
-    const updates = {};
+    const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    const allowed = ["name", "branch", "year", "avatarUrl", "phone", "interests", "skills"];
     for (const key of allowed) {
-      if (req.body[key] !== undefined) updates[key] = req.body[key];
+      if (req.body[key] !== undefined) {
+        if (key === "interests") {
+          if (!Array.isArray(req.body.interests)) {
+            return res.status(400).json({ message: "interests must be an array of strings" });
+          }
+          const cleanInterests = [];
+          const seenInterests = new Set();
+          for (const item of req.body.interests) {
+            if (typeof item === "string") {
+              const trimmed = item.trim().toLowerCase();
+              if (trimmed && !seenInterests.has(trimmed)) {
+                seenInterests.add(trimmed);
+                cleanInterests.push(trimmed);
+              }
+            }
+          }
+          user.interests = cleanInterests;
+        } else if (key === "skills") {
+          if (!Array.isArray(req.body.skills)) {
+            return res.status(400).json({ message: "skills must be an array of strings" });
+          }
+          const cleanSkills = [];
+          const seenSkills = new Set();
+          for (const item of req.body.skills) {
+            if (typeof item === "string") {
+              const trimmed = item.trim().toLowerCase();
+              if (trimmed && !seenSkills.has(trimmed)) {
+                seenSkills.add(trimmed);
+                cleanSkills.push(trimmed);
+              }
+            }
+          }
+          user.skills = cleanSkills;
+        } else {
+          user[key] = req.body[key];
+        }
+      }
     }
-    const user = await User.findByIdAndUpdate(req.user._id, updates, {
-      new: true,
-      runValidators: true,
-    }).select("-password");
-    res.json(user);
+
+    await user.save();
+
+    const userWithContext = await getUserContext(user);
+    res.json(userWithContext);
   } catch (err) {
     res.status(500).json({ message: "Failed to update profile", error: err.message });
   }
@@ -214,6 +327,42 @@ router.delete("/authorized-chairpersons/:id", protect, authorize("admin"), async
     res.json({ message: "Authorization removed successfully" });
   } catch (err) {
     res.status(500).json({ message: "Failed to revoke authorization", error: err.message });
+  }
+});
+
+// @route  DELETE /api/users/me
+// @desc   Permanent Account Deletion (frees email for re-registration under a new role)
+router.delete("/me", protect, async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    // Clean up committee relationships so committee rosters stay consistent
+    await Committee.updateMany(
+      { chairperson: user._id },
+      { $set: { chairperson: null, head: null } }
+    );
+    await Committee.updateMany(
+      { coordinators: user._id },
+      { $pull: { coordinators: user._id } }
+    );
+    await Committee.updateMany(
+      { members: user._id },
+      { $pull: { members: user._id } }
+    );
+
+    // Clean up join requests
+    const JoinRequest = require("../models/JoinRequest");
+    await JoinRequest.deleteMany({ student: user._id });
+
+    // Delete user permanently
+    await user.deleteOne();
+
+    res.json({
+      message: "Account permanently deleted. Your email is now freed to register with a new role.",
+    });
+  } catch (err) {
+    res.status(500).json({ message: "Failed to delete account", error: err.message });
   }
 });
 
