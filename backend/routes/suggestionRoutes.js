@@ -80,4 +80,23 @@ router.put("/:id", protect, async (req, res) => {
   }
 });
 
+// @route  DELETE /api/suggestions/:id
+// @desc   Admin deletes a suggestion to clear unnecessary entries from the database
+router.delete("/:id", protect, async (req, res) => {
+  try {
+    if (req.user.role !== "admin" && req.user.role !== "faculty_advisor") {
+      return res.status(403).json({ message: "Only administrators can delete suggestions" });
+    }
+
+    const suggestion = await Suggestion.findById(req.params.id);
+    if (!suggestion) return res.status(404).json({ message: "Suggestion not found" });
+
+    await Suggestion.findByIdAndDelete(req.params.id);
+
+    res.json({ success: true, message: "Suggestion deleted successfully" });
+  } catch (err) {
+    res.status(500).json({ message: "Failed to delete suggestion", error: err.message });
+  }
+});
+
 module.exports = router;
