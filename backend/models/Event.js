@@ -10,6 +10,7 @@ const eventSchema = new mongoose.Schema(
     venue: { type: String, default: "" },
     registrationLink: { type: String, default: "" },
     assignedCoordinator: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    assignedCoordinators: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
     notice: { type: mongoose.Schema.Types.ObjectId, ref: "Notice", default: null },
     attendance: [
       {
