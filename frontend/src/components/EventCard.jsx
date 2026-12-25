@@ -27,7 +27,7 @@ export default function EventCard({ event, onSelect }) {
 
   const posterSrc = event.posterUrl
     ? event.posterUrl.startsWith("/")
-      ? `http://localhost:5000${event.posterUrl}`
+      ? `https://committeehub-backend.onrender.com${event.posterUrl}`
       : event.posterUrl
     : "";
 

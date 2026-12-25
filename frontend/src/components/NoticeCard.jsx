@@ -5,7 +5,7 @@ export default function NoticeCard({ notice }) {
 
   const attachmentUrl = notice.attachmentUrl
     ? notice.attachmentUrl.startsWith("/")
-      ? `http://localhost:5000${notice.attachmentUrl}`
+      ? `https://committeehub-backend.onrender.com${notice.attachmentUrl}`
       : notice.attachmentUrl
     : "";
 

@@ -16,21 +16,21 @@ export default function CreateNotice() {
 
   const isChairperson = Boolean(
     user &&
-      (user.role === "chairperson" ||
-        user.role === "committee_head" ||
-        user.activeRole === "chairperson" ||
-        Boolean(user.headOf) ||
-        Boolean(user.isChairperson) ||
-        (user.memberships || []).some((m) => m.isChairperson || m.role === "chairperson") ||
-        (user.availableContexts || []).some((c) => c.type === "chairperson"))
+    (user.role === "chairperson" ||
+      user.role === "committee_head" ||
+      user.activeRole === "chairperson" ||
+      Boolean(user.headOf) ||
+      Boolean(user.isChairperson) ||
+      (user.memberships || []).some((m) => m.isChairperson || m.role === "chairperson") ||
+      (user.availableContexts || []).some((c) => c.type === "chairperson"))
   );
   const isCoordinator = Boolean(
     user &&
-      (user.role === "coordinator" ||
-        user.activeRole === "coordinator" ||
-        Boolean(user.isCoordinator) ||
-        (user.coordinatorAssignments && user.coordinatorAssignments.length > 0) ||
-        (user.activeCoordAssignments && user.activeCoordAssignments.length > 0))
+    (user.role === "coordinator" ||
+      user.activeRole === "coordinator" ||
+      Boolean(user.isCoordinator) ||
+      (user.coordinatorAssignments && user.coordinatorAssignments.length > 0) ||
+      (user.activeCoordAssignments && user.activeCoordAssignments.length > 0))
   );
   const isOnlyCoordinator = isCoordinator && !isChairperson;
 
@@ -388,7 +388,7 @@ export default function CreateNotice() {
               {!isPdf && (
                 <div style={{ marginTop: "10px", borderRadius: "8px", overflow: "hidden", maxHeight: "180px", maxWidth: "340px", border: "1px solid #e2e8f0" }}>
                   <img
-                    src={form.attachmentUrl.startsWith("/") ? `http://localhost:5000${form.attachmentUrl}` : form.attachmentUrl}
+                    src={form.attachmentUrl.startsWith("/") ? `https://committeehub-backend.onrender.com${form.attachmentUrl}` : form.attachmentUrl}
                     alt="Notice preview"
                     style={{ width: "100%", maxHeight: "180px", objectFit: "cover" }}
                   />

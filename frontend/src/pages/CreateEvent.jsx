@@ -31,13 +31,13 @@ export default function CreateEvent() {
 
   const isChairperson = Boolean(
     user &&
-      (user.role === "chairperson" ||
-        user.role === "committee_head" ||
-        user.activeRole === "chairperson" ||
-        Boolean(user.headOf) ||
-        Boolean(user.isChairperson) ||
-        (user.memberships || []).some((m) => m.isChairperson || m.role === "chairperson") ||
-        (user.availableContexts || []).some((c) => c.type === "chairperson"))
+    (user.role === "chairperson" ||
+      user.role === "committee_head" ||
+      user.activeRole === "chairperson" ||
+      Boolean(user.headOf) ||
+      Boolean(user.isChairperson) ||
+      (user.memberships || []).some((m) => m.isChairperson || m.role === "chairperson") ||
+      (user.availableContexts || []).some((c) => c.type === "chairperson"))
   );
 
   // Fetch committees this user can manage as Chairperson
@@ -432,7 +432,7 @@ export default function CreateEvent() {
           {form.posterUrl && (
             <div style={{ marginTop: "10px", borderRadius: "8px", overflow: "hidden", border: "1px solid #cbd5e1", maxHeight: "180px", maxWidth: "340px", background: "#0f172a", position: "relative" }}>
               <img
-                src={form.posterUrl.startsWith("/") ? `http://localhost:5000${form.posterUrl}` : form.posterUrl}
+                src={form.posterUrl.startsWith("/") ? `https://committeehub-backend.onrender.com${form.posterUrl}` : form.posterUrl}
                 alt="Poster preview"
                 style={{ width: "100%", maxHeight: "180px", objectFit: "cover", display: "block" }}
               />

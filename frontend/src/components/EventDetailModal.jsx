@@ -86,7 +86,7 @@ export default function EventDetailModal({ eventId, onClose, onUpdated }) {
       if (commId) {
         api.get(`/committees/${commId}/eligible-coordinators`).then((cRes) => {
           setEligibleMembers(cRes.data || []);
-        }).catch(() => {});
+        }).catch(() => { });
       }
     } catch (err) {
       console.error(err);
@@ -109,7 +109,7 @@ export default function EventDetailModal({ eventId, onClose, onUpdated }) {
     (user.role === "chairperson" || user.role === "committee_head") &&
     (String(event?.committee?.chairperson?._id || event?.committee?.chairperson) === String(user._id) ||
       String(user.assignedCommittee?._id || user.assignedCommittee || user.headOf) ===
-        String(event?.committee?._id));
+      String(event?.committee?._id));
 
   // Coordinator check: assigned coordinator of this event
   const isAssignedCoordinator =
@@ -259,15 +259,15 @@ export default function EventDetailModal({ eventId, onClose, onUpdated }) {
   const displayCoordinators =
     eventCoordinators.length > 0
       ? eventCoordinators.map((c) => ({
-          id: c.user?._id || c.user,
-          name: c.user?.name || "Coordinator",
-          email: c.user?.email || "",
-          branch: c.user?.branch || "",
-          year: c.user?.year || "",
-          designation: "Event Coordinator",
-        }))
+        id: c.user?._id || c.user,
+        name: c.user?.name || "Coordinator",
+        email: c.user?.email || "",
+        branch: c.user?.branch || "",
+        year: c.user?.year || "",
+        designation: "Event Coordinator",
+      }))
       : event?.assignedCoordinators?.length > 0
-      ? event.assignedCoordinators.map((c) => ({
+        ? event.assignedCoordinators.map((c) => ({
           id: c._id || c,
           name: c.name || "Coordinator",
           email: c.email || "",
@@ -275,16 +275,16 @@ export default function EventDetailModal({ eventId, onClose, onUpdated }) {
           year: c.year || "",
           designation: "Event Coordinator",
         }))
-      : event?.assignedCoordinator
-      ? [{
-          id: event.assignedCoordinator._id || event.assignedCoordinator,
-          name: event.assignedCoordinator.name || "Lead Coordinator",
-          email: event.assignedCoordinator.email || "",
-          branch: event.assignedCoordinator.branch || "",
-          year: event.assignedCoordinator.year || "",
-          designation: "Event Coordinator",
-        }]
-      : [];
+        : event?.assignedCoordinator
+          ? [{
+            id: event.assignedCoordinator._id || event.assignedCoordinator,
+            name: event.assignedCoordinator.name || "Lead Coordinator",
+            email: event.assignedCoordinator.email || "",
+            branch: event.assignedCoordinator.branch || "",
+            year: event.assignedCoordinator.year || "",
+            designation: "Event Coordinator",
+          }]
+          : [];
 
   const availableToAppoint = eligibleMembers.filter(
     (m) => !displayCoordinators.some((c) => String(c.id) === String(m._id || m.user?._id || m.user))
@@ -292,7 +292,7 @@ export default function EventDetailModal({ eventId, onClose, onUpdated }) {
 
   const posterSrc = event?.posterUrl
     ? event.posterUrl.startsWith("/")
-      ? `http://localhost:5000${event.posterUrl}`
+      ? `https://committeehub-backend.onrender.com${event.posterUrl}`
       : event.posterUrl
     : "";
 
@@ -849,7 +849,7 @@ export default function EventDetailModal({ eventId, onClose, onUpdated }) {
                   {editForm.posterUrl && (
                     <div style={{ marginTop: "8px", maxHeight: "120px", maxWidth: "240px", borderRadius: "6px", overflow: "hidden", border: "1px solid #cbd5e1" }}>
                       <img
-                        src={editForm.posterUrl.startsWith("/") ? `http://localhost:5000${editForm.posterUrl}` : editForm.posterUrl}
+                        src={editForm.posterUrl.startsWith("/") ? `https://committeehub-backend.onrender.com${editForm.posterUrl}` : editForm.posterUrl}
                         alt="Poster preview"
                         style={{ width: "100%", maxHeight: "120px", objectFit: "cover" }}
                       />
