@@ -1,69 +1,77 @@
-import { useState, useEffect } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useState } from "react";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../api/axios";
 import AuthLayout from "../components/AuthLayout";
-
-const ROLES = [
-  { id: "student", label: "🎓 Student / Fresher", shortLabel: "Student" },
-  { id: "member", label: "👥 Committee Member", shortLabel: "Member" },
-  { id: "coordinator", label: "⚡ Committee Coordinator", shortLabel: "Coordinator" },
-  { id: "chairperson", label: "👑 Committee Chairperson", shortLabel: "Chairperson" },
-  { id: "admin", label: "🛡️ System Administrator", shortLabel: "Admin" },
-];
 
 export default function Register() {
   const { register } = useAuth();
   const navigate = useNavigate();
-  const [role, setRole] = useState("coordinator");
-  const [committees, setCommittees] = useState([]);
-  const [committeeId, setCommitteeId] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [searchParams] = useSearchParams();
+
+  const initialEmailParam = searchParams.get("email") || "";
 
   const [form, setForm] = useState({
     name: "",
-    email: "",
-    password: "",
+    email: initialEmailParam,
     enrollmentNo: "",
     branch: "",
-    year: 1,
+    year: "1",
+    phone: "",
+    password: "",
+    confirmPassword: "",
   });
+
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
   const [loading, setLoading] = useState(false);
-
-  const currentRole = ROLES.find((r) => r.id === role);
-
-  useEffect(() => {
-    if (["chairperson", "coordinator", "member"].includes(role)) {
-      api.get("/committees").then((res) => {
-        setCommittees(res.data);
-        if (res.data.length > 0 && !committeeId) {
-          setCommitteeId(res.data[0]._id);
-        }
-      });
-    }
-  }, [role]);
 
   const update = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
-  const handleSubmit = async (e) => {
+  const handleSignupSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    setSuccessMsg("");
+
+    // Validate email domain
+    const emailRegex = /^[a-zA-Z0-9._%+-]+@(gmail\.com|srmscet\.ac\.in)$/i;
+    if (!emailRegex.test(form.email.trim())) {
+      setError(
+        "Registration policy: Only valid institutional emails (@srmscet.ac.in) or verified Gmail accounts (@gmail.com) are permitted."
+      );
+      return;
+    }
+
+    // Validate password match
+    if (form.password !== form.confirmPassword) {
+      setError("Passwords do not match. Please re-enter.");
+      return;
+    }
+
+    if (form.password.length < 6) {
+      setError("Password must be at least 6 characters long.");
+      return;
+    }
+
     setLoading(true);
     try {
-      const user = await register({
-        ...form,
-        role,
-        committeeId: ["chairperson", "coordinator", "member"].includes(role) ? committeeId : undefined,
+      const res = await register({
+        name: form.name.trim(),
+        email: form.email.trim().toLowerCase(),
+        enrollmentNo: form.enrollmentNo.trim(),
+        branch: form.branch.trim(),
+        year: Number(form.year),
+        phone: form.phone.trim(),
+        password: form.password,
       });
 
-      if (user.role === "student" || user.role === "fresher") {
-        navigate("/onboarding");
-      } else {
-        navigate("/dashboard");
-      }
+      setSuccessMsg(res?.message || "Account registered successfully! Redirecting to login page...");
+
+      setTimeout(() => {
+        navigate(`/login?registered=true&email=${encodeURIComponent(form.email.trim().toLowerCase())}`);
+      }, 1000);
     } catch (err) {
-      setError(err.response?.data?.message || "Registration failed");
+      setError(err.response?.data?.message || "Registration failed. Please verify your details.");
     } finally {
       setLoading(false);
     }
@@ -71,164 +79,159 @@ export default function Register() {
 
   return (
     <AuthLayout
-      badgeText="Spring Academic Session 2025"
+      badgeText="Academic Session 2026 Active"
       quote="“Unite leaders, organize chapters, and elevate campus student life.”"
-      footerLeft="SRMSCET Autonomous Network"
-      footerRight="Systems Online"
+      footerLeft="CampusHub Autonomous Network"
+      footerRight="Fast Registration"
     >
       <div className="auth-card">
-        <h2 className="auth-title">Create your account</h2>
-        <p className="auth-subtitle">Select your role to register on CommitteeHub.</p>
+        <h2 className="auth-title">Create your student account</h2>
+        <p className="auth-subtitle">
+          Join your campus community to discover clubs, participate in events, and connect with student committees.
+        </p>
 
         {error && <div className="auth-error-alert">{error}</div>}
+        {successMsg && <div className="auth-success-alert">{successMsg}</div>}
 
-        <form onSubmit={handleSubmit} className="auth-inner-form">
+        <form onSubmit={handleSignupSubmit} className="auth-inner-form">
+          {/* Full Name */}
           <div className="form-group">
-            <label className="form-label">Account Role</label>
-            <div className="select-wrapper">
+            <label className="form-label">Full Name *</label>
+            <input
+              type="text"
+              required
+              value={form.name}
+              onChange={update("name")}
+              placeholder="e.g. Rahul Sharma"
+              className="form-control"
+            />
+          </div>
+
+          {/* College Email */}
+          <div className="form-group">
+            <label className="form-label">Institutional / College Email *</label>
+            <input
+              type="email"
+              required
+              value={form.email}
+              onChange={update("email")}
+              placeholder="e.g. rahul@srmscet.ac.in or student@gmail.com"
+              className="form-control"
+            />
+          </div>
+
+          {/* Student ID & Department row */}
+          <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="form-group">
+              <label className="form-label">Student ID / Roll No *</label>
+              <input
+                type="text"
+                required
+                value={form.enrollmentNo}
+                onChange={update("enrollmentNo")}
+                placeholder="e.g. 2100430100045"
+                className="form-control"
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Department / Branch *</label>
               <select
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
+                value={form.branch}
+                onChange={update("branch")}
                 required
                 className="form-control form-select"
               >
-                {ROLES.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.label}
-                  </option>
-                ))}
+                <option value="">Select Branch...</option>
+                <option value="CSE">Computer Science (CSE)</option>
+                <option value="IT">Information Technology (IT)</option>
+                <option value="ECE">Electronics & Comm. (ECE)</option>
+                <option value="EE">Electrical Engg. (EE)</option>
+                <option value="ME">Mechanical Engg. (ME)</option>
+                <option value="CE">Civil Engg. (CE)</option>
+                <option value="MBA">Management (MBA)</option>
+                <option value="MCA">Computer Apps (MCA)</option>
+                <option value="Pharmacy">Pharmacy</option>
               </select>
             </div>
           </div>
 
-          {["chairperson", "coordinator", "member"].includes(role) && (
+          {/* Academic Year & Phone row */}
+          <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
             <div className="form-group">
-              <label className="form-label">Select Your Associated Committee</label>
-              <div className="select-wrapper">
-                <select
-                  value={committeeId}
-                  onChange={(e) => setCommitteeId(e.target.value)}
-                  required
-                  className="form-control form-select"
-                >
-                  {committees.map((c) => (
-                    <option key={c._id} value={c._id}>
-                      {c.name} ({c.category})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <label className="form-label">Academic Year *</label>
+              <select
+                value={form.year}
+                onChange={update("year")}
+                required
+                className="form-control form-select"
+              >
+                <option value="1">1st Year (Fresher)</option>
+                <option value="2">2nd Year (Sophomore)</option>
+                <option value="3">3rd Year (Junior)</option>
+                <option value="4">4th Year (Senior)</option>
+              </select>
             </div>
-          )}
 
-          <div className="form-group">
-            <label className="form-label">Full Name</label>
-            <input
-              value={form.name}
-              onChange={update("name")}
-              required
-              placeholder="Enter your full name"
-              className="form-control"
-            />
+            <div className="form-group">
+              <label className="form-label">Phone Number (optional)</label>
+              <input
+                type="tel"
+                value={form.phone}
+                onChange={update("phone")}
+                placeholder="e.g. +91 9876543210"
+                className="form-control"
+              />
+            </div>
           </div>
 
-          <div className="form-group">
-            <label className="form-label">College Email</label>
-            <input
-              type="email"
-              value={form.email}
-              onChange={update("email")}
-              required
-              placeholder="Enter your college email"
-              className="form-control"
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Password</label>
-            <div className="password-input-wrapper">
+          {/* Passwords */}
+          <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <div className="form-group">
+              <label className="form-label">Password *</label>
               <input
                 type={showPassword ? "text" : "password"}
+                required
                 value={form.password}
                 onChange={update("password")}
-                required
-                minLength={6}
-                placeholder="Create a password (min. 6 characters)"
+                placeholder="Min 6 characters"
                 className="form-control"
               />
-              <button
-                type="button"
-                className="password-toggle-btn"
-                onClick={() => setShowPassword(!showPassword)}
-                aria-label="Toggle password visibility"
-              >
-                {showPassword ? (
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
-                    <line x1="1" y1="1" x2="23" y2="23"></line>
-                  </svg>
-                ) : (
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                    <circle cx="12" cy="12" r="3"></circle>
-                  </svg>
-                )}
-              </button>
             </div>
-          </div>
 
-          <div className="form-group">
-            <label className="form-label">Enrollment / Student ID No.</label>
-            <input
-              value={form.enrollmentNo}
-              onChange={update("enrollmentNo")}
-              placeholder="Enter enrollment / student ID no."
-              className="form-control"
-            />
-          </div>
-
-          <div className="form-row-2">
             <div className="form-group">
-              <label className="form-label">Branch</label>
+              <label className="form-label">Confirm Password *</label>
               <input
-                value={form.branch}
-                onChange={update("branch")}
-                placeholder="Enter branch (e.g. CSE)"
+                type={showPassword ? "text" : "password"}
+                required
+                value={form.confirmPassword}
+                onChange={update("confirmPassword")}
+                placeholder="Repeat password"
                 className="form-control"
               />
             </div>
-            <div className="form-group">
-              <label className="form-label">Year</label>
-              <div className="select-wrapper">
-                <select
-                  value={form.year}
-                  onChange={update("year")}
-                  className="form-control form-select"
-                >
-                  <option value={1}>1st Year</option>
-                  <option value={2}>2nd Year</option>
-                  <option value={3}>3rd Year</option>
-                  <option value={4}>4th Year</option>
-                </select>
-              </div>
-            </div>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", margin: "-4px 0 16px" }}>
+            <input
+              type="checkbox"
+              id="showPass"
+              checked={showPassword}
+              onChange={() => setShowPassword(!showPassword)}
+            />
+            <label htmlFor="showPass" style={{ fontSize: "0.85rem", color: "#64748b", cursor: "pointer" }}>
+              Show password
+            </label>
           </div>
 
           <button type="submit" disabled={loading} className="auth-submit-btn">
-            {loading ? "Creating account..." : `Register as ${currentRole?.shortLabel || "User"}`}
+            {loading ? "Creating Account..." : "Create Account →"}
           </button>
-
-          <div className="auth-note-box">
-            <span className="auth-note-icon">💡</span>
-            <div className="auth-note-text">
-              <strong>Note:</strong> All 5 roles are open for testing. In production, institutional email verification is required.
-            </div>
-          </div>
-
-          <div className="auth-footer-link">
-            Already registered? <Link to="/login">Log in to your account</Link>
-          </div>
         </form>
+
+        <div className="auth-footer-link">
+          Already have an account? <Link to="/login">Sign In</Link>
+        </div>
       </div>
     </AuthLayout>
   );
